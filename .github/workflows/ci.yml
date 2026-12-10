@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r app/requirements.txt
+      - name: pytest in the root and in every chapter folder
+        run: |
+          for d in . chapters/*/; do
+            echo "== $d"
+            (cd "$d" && python -m pytest -q -p no:cacheprovider tests)
+          done
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: start the stack
+        run: docker compose up -d --build --wait
+      - name: create a link and follow it
+        run: |
+          body='{"url": "https://example.com/"}'
+          code=$(curl -s -X POST localhost:8080/links \
+            -H 'content-type: application/json' -d "$body" \
+            | python3 -c 'import sys, json; print(json.load(sys.stdin)["code"])')
+          status=$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/$code)
+          echo "code $code -> $status"
+          test "$status" = 302
+      - if: failure()
+        run: docker compose logs

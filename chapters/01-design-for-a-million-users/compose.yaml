@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_PASSWORD: shorty
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 1s
+  app:
+    build: ./app
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@db/postgres
+    ports:
+      - "8080:8000"
+    depends_on:
+      db:
+        condition: service_healthy

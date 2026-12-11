@@ -1,3 +1,7 @@
+x-quorum: &quorum
+  image: redis:8.12.2-alpine
+  profiles: ["quorum"]
+
 x-shard: &shard
   image: postgres:19.0-alpine
   environment:
@@ -28,6 +32,7 @@ services:
       DATABASE_URL: postgresql://postgres:shorty@db/postgres
       READ_URL: postgresql://postgres:shorty@${READ_HOST:-db}/postgres
       REDIS_URL: redis://redis:6379
+      RABBIT_URL: amqp://shorty:shorty@rabbitmq
       CACHE_TTL: ${CACHE_TTL:-300}
       DB_DELAY: ${DB_DELAY:-0}
     deploy:
@@ -46,6 +51,29 @@ services:
         condition: service_healthy
       shard2:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  worker:
+    build: ./app
+    command: python worker.py
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@db/postgres
+      RABBIT_URL: amqp://shorty:shorty@rabbitmq
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: shorty
+      RABBITMQ_DEFAULT_PASS: shorty
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 2s
   shard0: *shard
   shard1: *shard
   shard2: *shard
@@ -61,6 +89,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  quorum1: *quorum
+  quorum2: *quorum
+  quorum3: *quorum
   redis:
     image: redis:8.12.2-alpine
     command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru

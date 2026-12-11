@@ -1,5 +1,7 @@
 import os
 import time
+import uuid
+from datetime import datetime, timezone
 
 import redis
 from fastapi import FastAPI, HTTPException
@@ -8,9 +10,9 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
 from codes import decode, random_code
+from events import Publisher
 from ring import Ring
 
-pool = ConnectionPool(os.environ["DATABASE_URL"], max_size=10, open=True)
 read_pool = ConnectionPool(os.environ["READ_URL"], max_size=10, open=True)
 SHARD_URL = "postgresql://postgres:shorty@{}/postgres"
 SHARDS = ["shard0", "shard1", "shard2"]
@@ -19,6 +21,7 @@ shards = {
     for name in SHARDS
 }
 ring = Ring(SHARDS)
+events = Publisher(os.environ["RABBIT_URL"])
 cache = redis.Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
 TTL = int(os.environ.get("CACHE_TTL", "300"))
 DB_DELAY = float(os.environ.get("DB_DELAY", "0"))
@@ -80,10 +83,11 @@ def cached_url(code):
 
 
 def record_click(code):
-    with pool.connection() as conn:
-        conn.execute(
-            "INSERT INTO clicks (link_id) VALUES (%s)", (decode(code),)
-        )
+    events.publish({
+        "event_id": str(uuid.uuid4()),
+        "link_id": decode(code),
+        "clicked_at": datetime.now(timezone.utc).isoformat(),
+    })
 
 
 @app.get("/admin/stats")

@@ -2,7 +2,9 @@ CREATE TABLE clicks (
     id         bigint GENERATED ALWAYS AS IDENTITY,
     link_id    bigint NOT NULL,
     clicked_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (link_id, id)
+    event_id   uuid NOT NULL DEFAULT gen_random_uuid(),
+    PRIMARY KEY (link_id, id),
+    UNIQUE (link_id, event_id)
 ) PARTITION BY HASH (link_id);
 
 CREATE TABLE clicks_0 PARTITION OF clicks

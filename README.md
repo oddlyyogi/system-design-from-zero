@@ -18,7 +18,7 @@ project is in [`chapters/`](chapters).
 | 4 | When the Database Is the Bottleneck | [chapters/04-when-the-database-is-the-bottleneck](chapters/04-when-the-database-is-the-bottleneck) |
 | 5 | Split Data Across Machines | [chapters/05-split-data-across-machines](chapters/05-split-data-across-machines) |
 | 6 | Do Slow Work Later | coming soon |
-| 7 | Never Lose Data in a Crash | coming soon |
+| 7 | Never Lose Data in a Crash | [chapters/07-never-lose-data-in-a-crash](chapters/07-never-lose-data-in-a-crash) |
 | 8 | Stop One Failure Spreading | coming soon |
 | 9 | See What Production Is Doing | coming soon |
 | 10 | Design It Start to Finish | coming soon |

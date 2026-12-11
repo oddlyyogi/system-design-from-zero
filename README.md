@@ -13,7 +13,7 @@ project is in [`chapters/`](chapters).
 | # | Chapter | Folder |
 |---|---------|--------|
 | 1 | Design for a Million Users | [chapters/01-design-for-a-million-users](chapters/01-design-for-a-million-users) |
-| 2 | Why One Server Falls Over | coming soon |
+| 2 | Why One Server Falls Over | [chapters/02-why-one-server-falls-over](chapters/02-why-one-server-falls-over) |
 | 3 | Make Reads Fast With Caching | [chapters/03-make-reads-fast-with-caching](chapters/03-make-reads-fast-with-caching) |
 | 4 | When the Database Is the Bottleneck | [chapters/04-when-the-database-is-the-bottleneck](chapters/04-when-the-database-is-the-bottleneck) |
 | 5 | Split Data Across Machines | [chapters/05-split-data-across-machines](chapters/05-split-data-across-machines) |

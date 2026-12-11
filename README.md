@@ -15,7 +15,7 @@ project is in [`chapters/`](chapters).
 | 1 | Design for a Million Users | [chapters/01-design-for-a-million-users](chapters/01-design-for-a-million-users) |
 | 2 | Why One Server Falls Over | coming soon |
 | 3 | Make Reads Fast With Caching | coming soon |
-| 4 | When the Database Is the Bottleneck | coming soon |
+| 4 | When the Database Is the Bottleneck | [chapters/04-when-the-database-is-the-bottleneck](chapters/04-when-the-database-is-the-bottleneck) |
 | 5 | Split Data Across Machines | coming soon |
 | 6 | Do Slow Work Later | coming soon |
 | 7 | Never Lose Data in a Crash | coming soon |

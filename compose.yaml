@@ -5,15 +5,58 @@ services:
       POSTGRES_PASSWORD: shorty
     volumes:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./db/replication.sh:/docker-entrypoint-initdb.d/replication.sh
     healthcheck:
       test: pg_isready -U postgres
       interval: 1s
   app:
     build: ./app
+    command: >
+      uvicorn main:app --host 0.0.0.0 --port 8000
+      --workers ${WORKERS:-1}
     environment:
       DATABASE_URL: postgresql://postgres:shorty@db/postgres
-    ports:
-      - "8080:8000"
+      READ_URL: postgresql://postgres:shorty@${READ_HOST:-db}/postgres
+      REDIS_URL: redis://redis:6379
+      CACHE_TTL: ${CACHE_TTL:-300}
+      DB_DELAY: ${DB_DELAY:-0}
+    deploy:
+      replicas: ${REPLICAS:-3}
+      resources:
+        limits:
+          cpus: "${APP_CPUS:-0.5}"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
+  replica:
+    image: postgres:19.0-alpine
+    profiles: ["replica"]
+    user: postgres
+    command: sh /replica.sh
+    environment:
+      PGPASSWORD: replica
+    volumes:
+      - ./db/replica.sh:/replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  redis:
+    image: redis:8.12.2-alpine
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
+  nginx:
+    image: nginx:1.30.9-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - app
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["tools"]
+    volumes:
+      - ./load:/load:ro
+    environment:
+      BASE: http://nginx

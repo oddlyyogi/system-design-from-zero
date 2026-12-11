@@ -22,7 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: start the stack
-        run: docker compose up -d --build --wait
+        # Several Postgres containers starting at once can miss the default 3 healthcheck retries;
+        # chapter 8 raises them to 30. Older chapters get up to three tries here.
+        run: |
+          for i in 1 2 3; do
+            docker compose up -d --build --wait && exit 0
+            sleep 5
+          done
+          exit 1
       - name: wait until the app answers through the front door
         run: |
           for i in $(seq 1 60); do

@@ -17,7 +17,7 @@ project is in [`chapters/`](chapters).
 | 3 | Make Reads Fast With Caching | [chapters/03-make-reads-fast-with-caching](chapters/03-make-reads-fast-with-caching) |
 | 4 | When the Database Is the Bottleneck | [chapters/04-when-the-database-is-the-bottleneck](chapters/04-when-the-database-is-the-bottleneck) |
 | 5 | Split Data Across Machines | [chapters/05-split-data-across-machines](chapters/05-split-data-across-machines) |
-| 6 | Do Slow Work Later | coming soon |
+| 6 | Do Slow Work Later | [chapters/06-do-slow-work-later](chapters/06-do-slow-work-later) |
 | 7 | Never Lose Data in a Crash | [chapters/07-never-lose-data-in-a-crash](chapters/07-never-lose-data-in-a-crash) |
 | 8 | Stop One Failure Spreading | coming soon |
 | 9 | See What Production Is Doing | coming soon |

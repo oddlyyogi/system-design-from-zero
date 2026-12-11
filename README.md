@@ -16,7 +16,7 @@ project is in [`chapters/`](chapters).
 | 2 | Why One Server Falls Over | coming soon |
 | 3 | Make Reads Fast With Caching | coming soon |
 | 4 | When the Database Is the Bottleneck | [chapters/04-when-the-database-is-the-bottleneck](chapters/04-when-the-database-is-the-bottleneck) |
-| 5 | Split Data Across Machines | coming soon |
+| 5 | Split Data Across Machines | [chapters/05-split-data-across-machines](chapters/05-split-data-across-machines) |
 | 6 | Do Slow Work Later | coming soon |
 | 7 | Never Lose Data in a Crash | coming soon |
 | 8 | Stop One Failure Spreading | coming soon |

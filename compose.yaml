@@ -1,3 +1,13 @@
+x-shard: &shard
+  image: postgres:19.0-alpine
+  environment:
+    POSTGRES_PASSWORD: shorty
+  volumes:
+    - ./db/shard.sql:/docker-entrypoint-initdb.d/shard.sql
+  healthcheck:
+    test: pg_isready -U postgres
+    interval: 1s
+
 services:
   db:
     image: postgres:19.0-alpine
@@ -30,6 +40,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      shard0:
+        condition: service_healthy
+      shard1:
+        condition: service_healthy
+      shard2:
+        condition: service_healthy
+  shard0: *shard
+  shard1: *shard
+  shard2: *shard
   replica:
     image: postgres:19.0-alpine
     profiles: ["replica"]

@@ -1,3 +1,5 @@
+import secrets
+
 ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 BASE = len(ALPHABET)
 
@@ -17,3 +19,7 @@ def decode(code: str) -> int:
     for ch in code:
         n = n * BASE + ALPHABET.index(ch)
     return n
+
+
+def random_code(length: int = 7) -> str:
+    return "".join(secrets.choice(ALPHABET) for _ in range(length))

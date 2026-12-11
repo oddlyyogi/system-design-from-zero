@@ -7,10 +7,18 @@ from fastapi.responses import RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
-from codes import decode, encode
+from codes import decode, random_code
+from ring import Ring
 
 pool = ConnectionPool(os.environ["DATABASE_URL"], max_size=10, open=True)
 read_pool = ConnectionPool(os.environ["READ_URL"], max_size=10, open=True)
+SHARD_URL = "postgresql://postgres:shorty@{}/postgres"
+SHARDS = ["shard0", "shard1", "shard2"]
+shards = {
+    name: ConnectionPool(SHARD_URL.format(name), max_size=5, open=True)
+    for name in SHARDS
+}
+ring = Ring(SHARDS)
 cache = redis.Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
 TTL = int(os.environ.get("CACHE_TTL", "300"))
 DB_DELAY = float(os.environ.get("DB_DELAY", "0"))
@@ -21,13 +29,26 @@ class NewLink(BaseModel):
     url: str
 
 
+def shard_for(code):
+    return shards[ring.node_for(code)]
+
+
+def insert_link(url):
+    while True:
+        code = random_code()
+        with shard_for(code).connection() as conn:
+            row = conn.execute(
+                """INSERT INTO links (code, url) VALUES (%s, %s)
+                   ON CONFLICT (code) DO NOTHING RETURNING code""",
+                (code, url),
+            ).fetchone()
+        if row is not None:
+            return code
+
+
 @app.post("/links", status_code=201)
 def shorten(link: NewLink):
-    with pool.connection() as conn:
-        row = conn.execute(
-            "INSERT INTO links (url) VALUES (%s) RETURNING id", (link.url,)
-        ).fetchone()
-    code = encode(row[0])
+    code = insert_link(link.url)
     cache.set(f"link:{code}", link.url, ex=TTL)  # read-your-writes
     return {"code": code}
 
@@ -35,9 +56,9 @@ def shorten(link: NewLink):
 def load_url(code):
     cache.incr("stats:db_reads")
     time.sleep(DB_DELAY)  # pretend the database is busy
-    with read_pool.connection() as conn:
+    with shard_for(code).connection() as conn:
         row = conn.execute(
-            "SELECT url FROM links WHERE id = %s", (decode(code),)
+            "SELECT url FROM links WHERE code = %s", (code,)
         ).fetchone()
     return row[0] if row else None
 
@@ -94,8 +115,8 @@ def link_stats(code: str):
 
 @app.delete("/links/{code}", status_code=204)
 def remove(code: str):
-    with pool.connection() as conn:
-        conn.execute("DELETE FROM links WHERE id = %s", (decode(code),))
+    with shard_for(code).connection() as conn:
+        conn.execute("DELETE FROM links WHERE code = %s", (code,))
     cache.delete(f"link:{code}")
 
 

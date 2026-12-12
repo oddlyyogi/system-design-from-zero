@@ -1,0 +1,45 @@
+# SLO: 99.9% of redirects succeed, so the error budget is 0.1%.
+# Demo windows are shortened 12x: 5m stands for 1h, 1m for 5m,
+# 30m for 6h. A real setup uses the long windows.
+groups:
+  - name: shorty-slo
+    rules:
+      - record: shorty:latency_buckets:rate1m
+        expr: sum by (le) (rate(shorty_redirect_seconds_bucket[1m]))
+      - record: shorty:error_ratio:rate1m
+        expr: |
+          (
+            sum(rate(shorty_redirects_total{status=~"5.."}[1m]))
+            or vector(0)
+          )
+          / sum(rate(shorty_redirects_total[1m]))
+      - record: shorty:error_ratio:rate5m
+        expr: |
+          (
+            sum(rate(shorty_redirects_total{status=~"5.."}[5m]))
+            or vector(0)
+          )
+          / sum(rate(shorty_redirects_total[5m]))
+      - record: shorty:error_ratio:rate30m
+        expr: |
+          (
+            sum(rate(shorty_redirects_total{status=~"5.."}[30m]))
+            or vector(0)
+          )
+          / sum(rate(shorty_redirects_total[30m]))
+      - alert: ErrorBudgetFastBurn
+        expr: |
+          shorty:error_ratio:rate5m > 14.4 * 0.001
+          and shorty:error_ratio:rate1m > 14.4 * 0.001
+        labels:
+          severity: page
+        annotations:
+          summary: Redirects are burning the error budget 14.4x too fast
+      - alert: ErrorBudgetSlowBurn
+        expr: |
+          shorty:error_ratio:rate30m > 6 * 0.001
+          and shorty:error_ratio:rate5m > 6 * 0.001
+        labels:
+          severity: page
+        annotations:
+          summary: Redirects are burning the error budget 6x too fast

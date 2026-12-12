@@ -1,0 +1,45 @@
+{
+  "uid": "shorty",
+  "title": "Shorty",
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "title": "Redirects per second by status",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (status) (rate(shorty_redirects_total[1m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "title": "Redirect latency p50 / p99 (estimate)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, shorty:latency_buckets:rate1m)",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.99, shorty:latency_buckets:rate1m)",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "title": "Error ratio (SLO allows 0.1%)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [
+        { "expr": "shorty:error_ratio:rate1m", "legendFormat": "1m" },
+        { "expr": "shorty:error_ratio:rate5m", "legendFormat": "5m" }
+      ]
+    }
+  ]
+}

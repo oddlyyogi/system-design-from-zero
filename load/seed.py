@@ -3,7 +3,7 @@ import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-BASE = "http://nginx"
+BASE = "http://app:8000"  # straight to the app, past the rate limit
 COUNT = int(sys.argv[1]) if len(sys.argv) > 1 else 10_000
 
 

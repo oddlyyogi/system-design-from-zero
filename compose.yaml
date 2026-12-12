@@ -11,6 +11,7 @@ x-shard: &shard
   healthcheck:
     test: pg_isready -U postgres
     interval: 1s
+    retries: 30
 
 services:
   db:
@@ -23,18 +24,22 @@ services:
     healthcheck:
       test: pg_isready -U postgres
       interval: 1s
+      retries: 30
   app:
     build: ./app
     command: >
       uvicorn main:app --host 0.0.0.0 --port 8000
-      --workers ${WORKERS:-1}
+      --workers ${WORKERS:-1} --no-access-log
     environment:
       DATABASE_URL: postgresql://postgres:shorty@db/postgres
       READ_URL: postgresql://postgres:shorty@${READ_HOST:-db}/postgres
       REDIS_URL: redis://redis:6379
       RABBIT_URL: amqp://shorty:shorty@rabbitmq
+      SCANNER_URL: http://scanner:8000/check
       CACHE_TTL: ${CACHE_TTL:-300}
       DB_DELAY: ${DB_DELAY:-0}
+      ERROR_RATE: ${ERROR_RATE:-0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
     deploy:
       replicas: ${REPLICAS:-3}
       resources:
@@ -53,6 +58,13 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      scanner:
+        condition: service_started
+  scanner:
+    build: ./scanner
+    environment:
+      SCAN_DELAY: ${SCAN_DELAY:-0}
+      SCAN_FAIL_RATE: ${SCAN_FAIL_RATE:-0}
   worker:
     build: ./app
     command: python worker.py
@@ -66,6 +78,7 @@ services:
         condition: service_healthy
   rabbitmq:
     image: rabbitmq:4.4.1-management-alpine
+    user: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: shorty
       RABBITMQ_DEFAULT_PASS: shorty
@@ -103,6 +116,48 @@ services:
       - "8080:80"
     depends_on:
       - app
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: ["observe"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+    ports:
+      - "9090:9090"
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: ["observe"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: ["observe"]
+    ports:
+      - "16686:16686"
+  booking-db:
+    image: postgres:19.0-alpine
+    profiles: ["booking"]
+    environment:
+      POSTGRES_PASSWORD: shorty
+    volumes:
+      - ./booking/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 1s
+      retries: 30
+  booking:
+    build: ./booking
+    profiles: ["booking"]
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@booking-db/postgres
+    depends_on:
+      booking-db:
+        condition: service_healthy
   k6:
     image: grafana/k6:2.4.0
     profiles: ["tools"]

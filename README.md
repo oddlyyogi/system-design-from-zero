@@ -19,9 +19,9 @@ project is in [`chapters/`](chapters).
 | 5 | Split Data Across Machines | [chapters/05-split-data-across-machines](chapters/05-split-data-across-machines) |
 | 6 | Do Slow Work Later | [chapters/06-do-slow-work-later](chapters/06-do-slow-work-later) |
 | 7 | Never Lose Data in a Crash | [chapters/07-never-lose-data-in-a-crash](chapters/07-never-lose-data-in-a-crash) |
-| 8 | Stop One Failure Spreading | coming soon |
-| 9 | See What Production Is Doing | coming soon |
-| 10 | Design It Start to Finish | coming soon |
+| 8 | Stop One Failure Spreading | [chapters/08-stop-one-failure-spreading](chapters/08-stop-one-failure-spreading) |
+| 9 | See What Production Is Doing | [chapters/09-see-what-production-is-doing](chapters/09-see-what-production-is-doing) |
+| 10 | Design It Start to Finish | [chapters/10-design-it-start-to-finish](chapters/10-design-it-start-to-finish) |
 
 ## Use it
 

@@ -1,0 +1,167 @@
+x-quorum: &quorum
+  image: redis:8.12.2-alpine
+  profiles: ["quorum"]
+
+x-shard: &shard
+  image: postgres:19.0-alpine
+  environment:
+    POSTGRES_PASSWORD: shorty
+  volumes:
+    - ./db/shard.sql:/docker-entrypoint-initdb.d/shard.sql
+  healthcheck:
+    test: pg_isready -U postgres
+    interval: 1s
+    retries: 30
+
+services:
+  db:
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_PASSWORD: shorty
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./db/replication.sh:/docker-entrypoint-initdb.d/replication.sh
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 1s
+      retries: 30
+  app:
+    build: ./app
+    command: >
+      uvicorn main:app --host 0.0.0.0 --port 8000
+      --workers ${WORKERS:-1} --no-access-log
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@db/postgres
+      READ_URL: postgresql://postgres:shorty@${READ_HOST:-db}/postgres
+      REDIS_URL: redis://redis:6379
+      RABBIT_URL: amqp://shorty:shorty@rabbitmq
+      SCANNER_URL: http://scanner:8000/check
+      CACHE_TTL: ${CACHE_TTL:-300}
+      DB_DELAY: ${DB_DELAY:-0}
+      ERROR_RATE: ${ERROR_RATE:-0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+    deploy:
+      replicas: ${REPLICAS:-3}
+      resources:
+        limits:
+          cpus: "${APP_CPUS:-0.5}"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      shard0:
+        condition: service_healthy
+      shard1:
+        condition: service_healthy
+      shard2:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      scanner:
+        condition: service_started
+  scanner:
+    build: ./scanner
+    environment:
+      SCAN_DELAY: ${SCAN_DELAY:-0}
+      SCAN_FAIL_RATE: ${SCAN_FAIL_RATE:-0}
+  worker:
+    build: ./app
+    command: python worker.py
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@db/postgres
+      RABBIT_URL: amqp://shorty:shorty@rabbitmq
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    user: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: shorty
+      RABBITMQ_DEFAULT_PASS: shorty
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 2s
+  shard0: *shard
+  shard1: *shard
+  shard2: *shard
+  replica:
+    image: postgres:19.0-alpine
+    profiles: ["replica"]
+    user: postgres
+    command: sh /replica.sh
+    environment:
+      PGPASSWORD: replica
+    volumes:
+      - ./db/replica.sh:/replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  quorum1: *quorum
+  quorum2: *quorum
+  quorum3: *quorum
+  redis:
+    image: redis:8.12.2-alpine
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
+  nginx:
+    image: nginx:1.30.9-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - app
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: ["observe"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+    ports:
+      - "9090:9090"
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: ["observe"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: ["observe"]
+    ports:
+      - "16686:16686"
+  booking-db:
+    image: postgres:19.0-alpine
+    profiles: ["booking"]
+    environment:
+      POSTGRES_PASSWORD: shorty
+    volumes:
+      - ./booking/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 1s
+      retries: 30
+  booking:
+    build: ./booking
+    profiles: ["booking"]
+    environment:
+      DATABASE_URL: postgresql://postgres:shorty@booking-db/postgres
+    depends_on:
+      booking-db:
+        condition: service_healthy
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["tools"]
+    volumes:
+      - ./load:/load:ro
+    environment:
+      BASE: http://nginx

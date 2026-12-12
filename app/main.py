@@ -1,16 +1,24 @@
 import os
+import random
 import time
 import uuid
 from datetime import datetime, timezone
 
+import httpx
 import redis
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
+from opentelemetry import trace
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
+import tracing
+from breaker import Breaker, BreakerOpen
 from codes import decode, random_code
 from events import Publisher
+from observe import observe
+from retry import retry
 from ring import Ring
 
 read_pool = ConnectionPool(os.environ["READ_URL"], max_size=10, open=True)
@@ -22,10 +30,18 @@ shards = {
 }
 ring = Ring(SHARDS)
 events = Publisher(os.environ["RABBIT_URL"])
+SCANNER_URL = os.environ["SCANNER_URL"]
+scanner = httpx.Client(timeout=1.0)
+breaker = Breaker(max_failures=5, reset_after=10)
 cache = redis.Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
 TTL = int(os.environ.get("CACHE_TTL", "300"))
 DB_DELAY = float(os.environ.get("DB_DELAY", "0"))
+ERROR_RATE = float(os.environ.get("ERROR_RATE", "0"))
+tracer = trace.get_tracer("shorty")
 app = FastAPI()
+app.middleware("http")(observe)
+if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
+    tracing.setup(app)
 
 
 class NewLink(BaseModel):
@@ -49,8 +65,26 @@ def insert_link(url):
             return code
 
 
+def scan(url):
+    response = scanner.post(SCANNER_URL, json={"url": url})
+    response.raise_for_status()
+    return response.json()["safe"]
+
+
+def is_safe(url):
+    return breaker.call(
+        lambda: retry(lambda: scan(url), errors=(httpx.HTTPError,))
+    )
+
+
 @app.post("/links", status_code=201)
 def shorten(link: NewLink):
+    try:
+        safe = is_safe(link.url)
+    except (httpx.HTTPError, BreakerOpen):
+        raise HTTPException(status_code=503, detail="scanner unavailable")
+    if not safe:
+        raise HTTPException(status_code=400, detail="unsafe link")
     code = insert_link(link.url)
     cache.set(f"link:{code}", link.url, ex=TTL)  # read-your-writes
     return {"code": code}
@@ -59,10 +93,11 @@ def shorten(link: NewLink):
 def load_url(code):
     cache.incr("stats:db_reads")
     time.sleep(DB_DELAY)  # pretend the database is busy
-    with shard_for(code).connection() as conn:
-        row = conn.execute(
-            "SELECT url FROM links WHERE code = %s", (code,)
-        ).fetchone()
+    with tracer.start_as_current_span("shard query"):
+        with shard_for(code).connection() as conn:
+            row = conn.execute(
+                "SELECT url FROM links WHERE code = %s", (code,)
+            ).fetchone()
     return row[0] if row else None
 
 
@@ -82,6 +117,7 @@ def cached_url(code):
     return url
 
 
+@tracer.start_as_current_span("publish click")
 def record_click(code):
     events.publish({
         "event_id": str(uuid.uuid4()),
@@ -100,7 +136,13 @@ def stats():
         "hit_ratio": round(hits / max(hits + misses, 1), 3),
         "db_reads": int(cache.get("stats:db_reads") or 0),
         "evicted_keys": info["evicted_keys"],
+        "breaker": breaker.state,
     }
+
+
+@app.get("/metrics")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/links/{code}/stats")
@@ -126,6 +168,8 @@ def remove(code: str):
 
 @app.get("/{code}")
 def follow(code: str):
+    if random.random() < ERROR_RATE:
+        raise HTTPException(status_code=500, detail="injected error")
     url = cached_url(code)
     if url is None:
         raise HTTPException(status_code=404)
